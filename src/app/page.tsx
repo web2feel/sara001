@@ -1,65 +1,121 @@
-import Image from "next/image";
+"use client";
+
+import * as React from "react";
+import { Header } from "@/components/layout/header";
+import { toast } from "sonner";
+import { ChatSidebar } from "@/components/chat/chat-sidebar";
+import { ChatContainer } from "@/components/chat/chat-container";
+import { useChatStore } from "@/lib/store";
 
 export default function Home() {
+  const {
+    conversations,
+    currentConversationId,
+    messages,
+    models,
+    selectedModel,
+    isGenerating,
+    streamingContent,
+    isSidebarOpen,
+    setConversations,
+    setModels,
+    setSelectedModel,
+    setUser,
+    startNewChat,
+    deleteConversation,
+    loadConversation,
+    sendMessage,
+    stopGeneration,
+    toggleSidebar,
+  } = useChatStore();
+
+  // Load conversations, models, and user on mount
+  React.useEffect(() => {
+    const loadData = async () => {
+      try {
+        // Load conversations
+        const conversationsRes = await fetch("/api/conversations");
+        if (conversationsRes.ok) {
+          const data = await conversationsRes.json();
+          setConversations(
+            data.map((c: { id: string; title: string; model: string; createdAt: string; updatedAt: string }) => ({
+              ...c,
+              createdAt: new Date(c.createdAt),
+              updatedAt: new Date(c.updatedAt),
+            }))
+          );
+        }
+
+        // Load models
+        const modelsRes = await fetch("/api/models");
+        if (modelsRes.ok) {
+          const modelsData = await modelsRes.json();
+          setModels(modelsData);
+          if (modelsData.length > 0 && !selectedModel) {
+            setSelectedModel(modelsData[0].id);
+          }
+        }
+
+        // Load user info
+        const userRes = await fetch("/api/user");
+        if (userRes.ok) {
+          const userData = await userRes.json();
+          setUser(userData);
+        }
+      } catch (error) {
+        console.error("Failed to load initial data:", error);
+        toast.error("Failed to load application data. Please refresh the page.");
+      }
+    };
+
+    loadData();
+  }, [setConversations, setModels, setSelectedModel, setUser, selectedModel]);
+
+  const handleNewChat = () => {
+    startNewChat();
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    await loadConversation(id);
+  };
+
+  const handleDeleteConversation = async (id: string) => {
+    await deleteConversation(id);
+  };
+
+  const handleSendMessage = async (content: string) => {
+    await sendMessage(content);
+  };
+
+  const handleModelChange = (modelId: string) => {
+    setSelectedModel(modelId);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="flex h-screen flex-col bg-background">
+      <Header isSidebarOpen={isSidebarOpen} onToggleSidebar={toggleSidebar} />
+
+      <div className="flex flex-1 overflow-hidden">
+        <ChatSidebar
+          conversations={conversations}
+          currentConversationId={currentConversationId}
+          onNewChat={handleNewChat}
+          onSelectConversation={handleSelectConversation}
+          onDeleteConversation={handleDeleteConversation}
+          isOpen={isSidebarOpen}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+        <ChatContainer
+          messages={messages}
+          models={models}
+          selectedModel={selectedModel}
+          onModelChange={handleModelChange}
+          onSendMessage={handleSendMessage}
+          onStopGeneration={stopGeneration}
+          isGenerating={isGenerating}
+          streamingContent={streamingContent}
+        />
+      </div>
     </div>
   );
 }
